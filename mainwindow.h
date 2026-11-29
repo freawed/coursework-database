@@ -5,6 +5,7 @@
 #include "ClientDatabase.h"
 
 QT_BEGIN_NAMESPACE
+class QLabel;
 namespace Ui {
 class MainWindow;
 }
@@ -30,5 +31,7 @@ private:
     void mergeDatabase();
     void filterClients();
     void sendSpecialOffer(int clientId);
+    QLabel* clientCountLabel = nullptr;
+    void setupCommands();
 };
 #endif // MAINWINDOW_H

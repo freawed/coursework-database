@@ -18,6 +18,11 @@
 #include <QFile>
 #include <exception>
 #include "clientdialog.h"
+#include <QAction>
+#include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
+#include <QStatusBar>
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
@@ -25,25 +30,13 @@ MainWindow::MainWindow(QWidget *parent)
 {
     ui->setupUi(this);
     ui->clientsTable->setEditTriggers(QAbstractItemView::NoEditTriggers);
-
-    connect(ui->openButton, &QPushButton::clicked,
-            this, &MainWindow::openDatabase);
-    connect(ui->addButton, &QPushButton::clicked,
-            this, &MainWindow::addClient);
-
     ui->clientsTable->setSelectionBehavior(QAbstractItemView::SelectRows);
     ui->clientsTable->setSelectionMode(QAbstractItemView::SingleSelection);
 
-    connect(ui->editButton, &QPushButton::clicked,
-            this, &MainWindow::editClient);
-    connect(ui->deleteButton, &QPushButton::clicked,
-            this, &MainWindow::deleteClient);
+    setupCommands();
 
-    connect(ui->saveButton, &QPushButton::clicked,
-            this, &MainWindow::saveDatabase);
-
-    connect(ui->mergeButton, &QPushButton::clicked,
-            this, &MainWindow::mergeDatabase);
+    clientCountLabel = new QLabel(this);
+    statusBar()->addPermanentWidget(clientCountLabel);
 
     connect(ui->searchEdit, &QLineEdit::textChanged,
             this, &MainWindow::filterClients);
@@ -54,6 +47,76 @@ MainWindow::MainWindow(QWidget *parent)
 MainWindow::~MainWindow()
 {
     delete ui;
+}
+
+void MainWindow::setupCommands()
+{
+    auto* fileMenu = menuBar()->addMenu("Файл");
+    auto* clientsMenu = menuBar()->addMenu("Клиенты");
+    auto* helpMenu = menuBar()->addMenu("Справка");
+
+    fileMenu->setToolTipsVisible(true);
+    clientsMenu->setToolTipsVisible(true);
+    helpMenu->setToolTipsVisible(true);
+
+    auto addCommand = [this](QMenu* menu, QPushButton* button,
+                             const QString& tip, auto handler) {
+        auto* action = menu->addAction(button->text());
+
+        action->setToolTip(tip);
+        action->setStatusTip(tip);
+        button->setToolTip(tip);
+        button->setStatusTip(tip);
+
+        connect(action, &QAction::triggered, this, handler);
+        connect(button, &QPushButton::clicked, action, &QAction::trigger);
+        return action;
+    };
+
+    addCommand(fileMenu, ui->openButton, "Загрузить базу из TSV-файла",
+               &MainWindow::openDatabase);
+    addCommand(fileMenu, ui->saveButton, "Сохранить текущую базу в TSV-файл",
+               &MainWindow::saveDatabase);
+    addCommand(fileMenu, ui->mergeButton, "Добавить клиентов из другого TSV-файла",
+               &MainWindow::mergeDatabase);
+
+    addCommand(clientsMenu, ui->addButton, "Создать запись о новом клиенте",
+               &MainWindow::addClient);
+    auto* editAction = addCommand(
+        clientsMenu, ui->editButton, "Изменить данные выбранного клиента",
+        &MainWindow::editClient);
+    auto* deleteAction = addCommand(
+        clientsMenu, ui->deleteButton, "Удалить выбранного клиента с подтверждением",
+        &MainWindow::deleteClient);
+
+    auto* aboutAction = helpMenu->addAction("О программе");
+    aboutAction->setToolTip("Показать сведения о программе");
+    aboutAction->setStatusTip(aboutAction->toolTip());
+    connect(aboutAction, &QAction::triggered, this, [this] {
+        QMessageBox::about(this, "О программе",
+                           "База данных клиентов банка\n"
+                           "Курсовая работа по ООП\n"
+                           "Вариант 11\n"
+                           "Николаев Егор ИТПИ-2514");
+    });
+
+    auto* table = ui->clientsTable;
+    table->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(table, &QTableWidget::customContextMenuRequested, this,
+            [this, table, editAction, deleteAction](const QPoint& pos) {
+                const int row = table->rowAt(pos.y());
+                if (row < 0) {
+                    return;
+                }
+
+                table->setCurrentCell(row, 0);
+
+                QMenu menu(this);
+                menu.setToolTipsVisible(true);
+                menu.addAction(editAction);
+                menu.addAction(deleteAction);
+                menu.exec(table->viewport()->mapToGlobal(pos));
+            });
 }
 
 void MainWindow::openDatabase()
@@ -290,12 +353,19 @@ void MainWindow::filterClients()
 
     auto* table = ui->clientsTable;
     table->clearSelection();
+    int visibleCount = 0;
 
     for (int row = 0; row < table->rowCount(); ++row) {
         const int id = table->item(row, 0)->text().toInt();
         const bool visible = query.isEmpty() || matchingIds.contains(id);
         table->setRowHidden(row, !visible);
+        if (visible) {
+            ++visibleCount;
+        }
     }
+    clientCountLabel->setText(QStringLiteral("Показано: %1 из %2")
+                                  .arg(visibleCount)
+                                  .arg(table->rowCount()));
 }
 
 void MainWindow::sendSpecialOffer(int clientId)
