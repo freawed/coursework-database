@@ -1,4 +1,5 @@
 #include "clientdialog.h"
+#include "Balance.h"
 #include "ui_clientdialog.h"
 #include <stdexcept>
 
@@ -33,9 +34,11 @@ Client ClientDialog::readClient() const
         throw std::invalid_argument("ID должен быть целым числом.");
     }
 
-    const std::int64_t balance = ui->balanceEdit->text().toLongLong(&ok);
-    if (!ok) {
-        throw std::invalid_argument("Введите баланс целым числом копеек.");
+    QString balanceText = ui->balanceEdit->text().trimmed();
+    balanceText.replace(',', '.');
+    std::int64_t balance;
+    if (!Balance::parseRubles(balanceText.toStdString(), balance)) {
+        throw std::invalid_argument("Введите баланс в рублях, например 1250,50.");
     }
 
     Date birthDate;
@@ -70,6 +73,7 @@ void ClientDialog::setClient(const Client& client) {
     ui->typeCombo->setCurrentIndex(client.getClientType() == ClientType::Individual ? 0 : 1);
     ui->vipCheck->setChecked(client.isVip());
     ui->otherBankAccountsCheck->setChecked(client.hasOtherBankAccounts());
-    ui->balanceEdit->setText(QString::number(static_cast<qlonglong>(client.getBalanceInKopecks())));
+    ui->balanceEdit->setText(QString::fromStdString(
+        Balance::formatRubles(client.getBalanceInKopecks(), ',')));
     ui->openingDateEdit->setText(QString::fromStdString(client.getOpeningDate().toString()));
 }

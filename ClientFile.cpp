@@ -1,4 +1,5 @@
 #include "ClientFile.h"
+#include "Balance.h"
 
 #include <array>
 #include <charconv>
@@ -14,7 +15,8 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr char legacyFileHeader[] = "CLIENTS\t1";
-constexpr char fileHeader[] = "CLIENTS\t2";
+constexpr char kopecksFileHeader[] = "CLIENTS\t2";
+constexpr char fileHeader[] = "CLIENTS\t3";
 
 struct TemporaryOutput {
     fs::path directory;
@@ -60,7 +62,8 @@ bool parseInteger(const std::string& text, Integer& value) {
     return result.ec == std::errc{} && result.ptr == end;
 }
 
-Client parseClient(const std::string& line, bool hasOtherBankAccountsField) {
+Client parseClient(const std::string& line, bool hasOtherBankAccountsField,
+                   bool balancesInRubles) {
     std::array<std::string, 10> fields{};
     const std::size_t fieldCount = hasOtherBankAccountsField ? 10 : 9;
     const char* fieldCountError = hasOtherBankAccountsField
@@ -91,7 +94,10 @@ Client parseClient(const std::string& line, bool hasOtherBankAccountsField) {
     std::int64_t balance;
     Date birth;
     Date opening;
-    if (!parseInteger(idText, id) || !parseInteger(balanceText, balance)) {
+    const bool validBalance = balancesInRubles
+        ? Balance::parseRubles(balanceText, balance)
+        : parseInteger(balanceText, balance);
+    if (!parseInteger(idText, id) || !validBalance) {
         throw std::invalid_argument("Invalid ID or balance");
     }
     if (!birth.setFromString(birthText) || !opening.setFromString(openingText)) {
@@ -132,7 +138,7 @@ void writeClient(std::ostream& output, const Client& client) {
            << client.getAccountNumber() << '\t'
            << (type == ClientType::Individual ? "Individual" : "Business") << '\t'
            << (client.isVip() ? '1' : '0') << '\t'
-           << client.getBalanceInKopecks() << '\t'
+           << Balance::formatRubles(client.getBalanceInKopecks()) << '\t'
            << client.getOpeningDate().toString() << '\t'
            << (client.hasOtherBankAccounts() ? '1' : '0') << '\n';
 }
@@ -174,7 +180,8 @@ void ClientFile::load(ClientDatabase& database, const fs::path& path) {
     if (line.compare(0, 3, "\xEF\xBB\xBF") == 0) {
         line.erase(0, 3);
     }
-    const bool hasOtherBankAccountsField = line == fileHeader;
+    const bool balancesInRubles = line == fileHeader;
+    const bool hasOtherBankAccountsField = balancesInRubles || line == kopecksFileHeader;
 
     if (!hasOtherBankAccountsField && line != legacyFileHeader) {
         throw std::runtime_error("Invalid database file header or version");
@@ -186,7 +193,7 @@ void ClientFile::load(ClientDatabase& database, const fs::path& path) {
         ++lineNumber;
         removeTrailingCarriageReturn(line);
         try {
-            if (!loaded.add(parseClient(line, hasOtherBankAccountsField))) {
+            if (!loaded.add(parseClient(line, hasOtherBankAccountsField, balancesInRubles))) {
                 throw std::invalid_argument("Duplicate ID or account number");
             }
         } catch (const std::invalid_argument& error) {

@@ -13,7 +13,7 @@ SOURCES += qt_main.cpp mainwindow.cpp \
            clientdialog.cpp
 
 HEADERS += mainwindow.h Client.h Date.h \
-           ClientDatabase.h ClientFile.h Vector.h \
+           ClientDatabase.h ClientFile.h Vector.h Balance.h \
            clientdialog.h
 
 FORMS += mainwindow.ui \

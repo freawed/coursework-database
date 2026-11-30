@@ -72,7 +72,7 @@
       <item row="7" column="0">
        <widget class="QLabel" name="label_8">
         <property name="text">
-         <string>Баланс, коп.</string>
+         <string>Баланс, ₽</string>
         </property>
        </widget>
       </item>
@@ -123,7 +123,7 @@
       <item row="6" column="1">
        <widget class="QCheckBox" name="vipCheck">
         <property name="text">
-         <string>CheckBox</string>
+         <string>Да/нет</string>
         </property>
        </widget>
       </item>
@@ -146,7 +146,7 @@
          <bool>true</bool>
         </property>
         <property name="text">
-         <string>CheckBox</string>
+         <string>Да/нет</string>
         </property>
        </widget>
       </item>

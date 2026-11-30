@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "Balance.h"
 #include "./ui_mainwindow.h"
 #include "ClientFile.h"
 
@@ -192,7 +193,7 @@ void MainWindow::refreshTable()
 
     const QStringList headers{
         "ID", "ФИО", "Дата рождения", "Телефон", "Номер счёта",
-        "Тип клиента", "VIP", "Баланс, коп.", "Дата открытия",
+        "Тип клиента", "VIP", "Баланс, ₽", "Дата открытия",
         "Счета в другом банке", "Специальное предложение"
     };
 
@@ -212,7 +213,7 @@ void MainWindow::refreshTable()
             client.getClientType() == ClientType::Individual
                 ? QStringLiteral("Физлицо") : QStringLiteral("Юрлицо"),
             client.isVip() ? QStringLiteral("Да") : QStringLiteral("Нет"),
-            QString::number(static_cast<qlonglong>(client.getBalanceInKopecks())),
+            QString::fromStdString(Balance::formatRubles(client.getBalanceInKopecks(), ',')),
             QString::fromStdString(client.getOpeningDate().toString()),
             client.hasOtherBankAccounts() ? QStringLiteral("Да") : QStringLiteral("Нет")
         };
