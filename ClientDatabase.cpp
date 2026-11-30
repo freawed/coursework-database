@@ -63,7 +63,7 @@ bool ClientDatabase::merge(const ClientDatabase& other) {
         if (!merged.add(Client(lastId, client.getName(), client.getBirthDate(),
                                client.getPhoneNumber(), client.getAccountNumber(),
                                client.getClientType(), client.isVip(),
-                               client.getBalanceInKopecks(), client.getOpeningDate(),
+                               client.getBalanceInRubles(), client.getOpeningDate(),
                                client.hasOtherBankAccounts()))) {
             return false;
         }

@@ -1,5 +1,4 @@
 #include "clientdialog.h"
-#include "Balance.h"
 #include "ui_clientdialog.h"
 #include <stdexcept>
 
@@ -36,8 +35,8 @@ Client ClientDialog::readClient() const
 
     QString balanceText = ui->balanceEdit->text().trimmed();
     balanceText.replace(',', '.');
-    std::int64_t balance;
-    if (!Balance::parseRubles(balanceText.toStdString(), balance)) {
+    const auto balance = Client::parseBalanceInRubles(balanceText.toStdString());
+    if (!balance) {
         throw std::invalid_argument("Введите баланс в рублях, например 1250,50.");
     }
 
@@ -57,7 +56,7 @@ Client ClientDialog::readClient() const
     return Client(id, ui->nameEdit->text().toStdString(), birthDate,
                   ui->phoneEdit->text().toStdString(),
                   ui->accountEdit->text().toStdString(), type,
-                  ui->vipCheck->isChecked(), balance, openingDate,
+                  ui->vipCheck->isChecked(), *balance, openingDate,
                   ui->otherBankAccountsCheck->isChecked());
 }
 
@@ -73,7 +72,6 @@ void ClientDialog::setClient(const Client& client) {
     ui->typeCombo->setCurrentIndex(client.getClientType() == ClientType::Individual ? 0 : 1);
     ui->vipCheck->setChecked(client.isVip());
     ui->otherBankAccountsCheck->setChecked(client.hasOtherBankAccounts());
-    ui->balanceEdit->setText(QString::fromStdString(
-        Balance::formatRubles(client.getBalanceInKopecks(), ',')));
+    ui->balanceEdit->setText(QString::number(client.getBalanceInRubles(), 'f', 2).replace('.', ','));
     ui->openingDateEdit->setText(QString::fromStdString(client.getOpeningDate().toString()));
 }

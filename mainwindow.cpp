@@ -1,5 +1,4 @@
 #include "mainwindow.h"
-#include "Balance.h"
 #include "./ui_mainwindow.h"
 #include "ClientFile.h"
 
@@ -213,7 +212,7 @@ void MainWindow::refreshTable()
             client.getClientType() == ClientType::Individual
                 ? QStringLiteral("Физлицо") : QStringLiteral("Юрлицо"),
             client.isVip() ? QStringLiteral("Да") : QStringLiteral("Нет"),
-            QString::fromStdString(Balance::formatRubles(client.getBalanceInKopecks(), ',')),
+            QString::number(client.getBalanceInRubles(), 'f', 2).replace('.', ','),
             QString::fromStdString(client.getOpeningDate().toString()),
             client.hasOtherBankAccounts() ? QStringLiteral("Да") : QStringLiteral("Нет")
         };
@@ -344,21 +343,12 @@ void MainWindow::filterClients()
 {
     const QString query = ui->searchEdit->text().trimmed();
 
-    QSet<int> matchingIds;
-    if (!query.isEmpty()) {
-        const auto matches = database.findByName(query.toStdString());
-        for (const Client& client : matches) {
-            matchingIds.insert(client.getId());
-        }
-    }
-
     auto* table = ui->clientsTable;
     table->clearSelection();
     int visibleCount = 0;
 
     for (int row = 0; row < table->rowCount(); ++row) {
-        const int id = table->item(row, 0)->text().toInt();
-        const bool visible = query.isEmpty() || matchingIds.contains(id);
+        const bool visible = table->item(row, 1)->text().contains(query);
         table->setRowHidden(row, !visible);
         if (visible) {
             ++visibleCount;
@@ -389,9 +379,11 @@ void MainWindow::sendSpecialOffer(int clientId)
         return;
     }
 
-    const QDir projectDir(QString::fromUtf8(COURSEWORK_PROJECT_DIR));
+    const QString portableDirectory = qEnvironmentVariable("COURSEWORK_PORTABLE_DIR");
+    const QDir outputDirectory(portableDirectory.isEmpty()
+        ? QString::fromUtf8(COURSEWORK_PROJECT_DIR) : portableDirectory);
 
-    QFile templateFile(projectDir.filePath(QStringLiteral("special_offer.html")));
+    QFile templateFile(QStringLiteral(":/special_offer.html"));
     if (!templateFile.open(QIODevice::ReadOnly)) {
         QMessageBox::warning(this, "Ошибка PDF",
                              "Не удалось открыть special_offer.html.");
@@ -407,7 +399,7 @@ void MainWindow::sendSpecialOffer(int clientId)
 
     const QString folder = QStringLiteral("users/%1").arg(clientId);
 
-    if (!projectDir.mkpath(folder)) {
+    if (!outputDirectory.mkpath(folder)) {
         QMessageBox::warning(this, "Ошибка PDF",
                              "Не удалось создать папку клиента.");
         return;
@@ -416,7 +408,7 @@ void MainWindow::sendSpecialOffer(int clientId)
     const QString timestamp =
         QDateTime::currentDateTime().toString("yyyyMMdd-HHmmss-zzz");
     const QString path =
-        projectDir.filePath(folder + "/offer-" + timestamp + ".pdf");
+        outputDirectory.filePath(folder + "/offer-" + timestamp + ".pdf");
 
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly)) {

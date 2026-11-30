@@ -1,7 +1,8 @@
 #pragma once
 
-#include <cstdint>
+#include <optional>
 #include <string>
+#include <string_view>
 
 #include "Date.h"
 
@@ -19,14 +20,14 @@ private:
     std::string accountNumber;
     ClientType clientType;
     bool vip;
-    std::int64_t balanceInKopecks;
+    double balanceInRubles;
     Date openingDate;
     bool otherBankAccounts;
 
 public:
     Client(int id, const std::string& name, const Date& birthDate,
            const std::string& phoneNumber, const std::string& accountNumber,
-           ClientType clientType, bool vip, std::int64_t balanceInKopecks,
+           ClientType clientType, bool vip, double balanceInRubles,
            const Date& openingDate, bool otherBankAccounts = false);
     int getId() const;
     const std::string& getName() const;
@@ -35,7 +36,8 @@ public:
     const std::string& getAccountNumber() const;
     ClientType getClientType() const;
     bool isVip() const;
-    std::int64_t getBalanceInKopecks() const;
+    double getBalanceInRubles() const;
+    static std::optional<double> parseBalanceInRubles(std::string_view text);
     Date getOpeningDate() const;
     bool hasOtherBankAccounts() const;
 
@@ -45,6 +47,6 @@ public:
     void setAccountNumber(const std::string& accountNumber);
     void setClientType(ClientType clientType);
     void setVip(bool vip);
-    void setBalanceInKopecks(std::int64_t balanceInKopecks);
+    void setBalanceInRubles(double balanceInRubles);
     void setOpeningDate(const Date& openingDate);
 };

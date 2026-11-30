@@ -1,10 +1,11 @@
 #include "ClientFile.h"
-#include "Balance.h"
 
 #include <array>
 #include <charconv>
 #include <fstream>
+#include <iomanip>
 #include <locale>
+#include <sstream>
 #include <stdexcept>
 #include <system_error>
 
@@ -14,8 +15,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-constexpr char legacyFileHeader[] = "CLIENTS\t1";
-constexpr char kopecksFileHeader[] = "CLIENTS\t2";
 constexpr char fileHeader[] = "CLIENTS\t3";
 
 struct TemporaryOutput {
@@ -55,49 +54,32 @@ void removeTrailingCarriageReturn(std::string& line) {
     }
 }
 
-template <typename Integer>
-bool parseInteger(const std::string& text, Integer& value) {
-    const char* end = text.data() + text.size();
-    const auto result = std::from_chars(text.data(), end, value);
-    return result.ec == std::errc{} && result.ptr == end;
-}
-
-Client parseClient(const std::string& line, bool hasOtherBankAccountsField,
-                   bool balancesInRubles) {
-    std::array<std::string, 10> fields{};
-    const std::size_t fieldCount = hasOtherBankAccountsField ? 10 : 9;
-    const char* fieldCountError = hasOtherBankAccountsField
-                                      ? "Expected ten fields" : "Expected nine fields";
-
-    std::size_t start = 0;
-    for (std::size_t i = 0; i + 1 < fieldCount; ++i) {
-        const std::size_t separator = line.find('\t', start);
-        if (separator == std::string::npos) {
-            throw std::invalid_argument(fieldCountError);
-        }
-        fields[i] = line.substr(start, separator - start);
-        start = separator + 1;
-    }
-
-    if (line.find('\t', start) != std::string::npos) {
-        throw std::invalid_argument(fieldCountError);
-    }
+Client parseClient(const std::string& line) {
     if (line.find('\r') != std::string::npos) {
         throw std::invalid_argument("Unexpected carriage return");
     }
-    fields[fieldCount - 1] = line.substr(start);
+
+    std::istringstream row(line);
+    std::array<std::string, 10> fields;
+    for (auto& field : fields) {
+        if (!std::getline(row, field, '\t')) {
+            throw std::invalid_argument("Expected ten fields");
+        }
+    }
+    if (!row.eof()) {
+        throw std::invalid_argument("Expected ten fields");
+    }
 
     const auto& [idText, name, birthText, phone, account, type, vip,
                  balanceText, openingText, otherBankAccounts] = fields;
 
-    int id;
-    std::int64_t balance;
+    int id = 0;
+    const char* idEnd = idText.data() + idText.size();
+    const auto parsedId = std::from_chars(idText.data(), idEnd, id);
+    const auto balance = Client::parseBalanceInRubles(balanceText);
     Date birth;
     Date opening;
-    const bool validBalance = balancesInRubles
-        ? Balance::parseRubles(balanceText, balance)
-        : parseInteger(balanceText, balance);
-    if (!parseInteger(idText, id) || !validBalance) {
+    if (parsedId.ec != std::errc{} || parsedId.ptr != idEnd || !balance) {
         throw std::invalid_argument("Invalid ID or balance");
     }
     if (!birth.setFromString(birthText) || !opening.setFromString(openingText)) {
@@ -110,14 +92,13 @@ Client parseClient(const std::string& line, bool hasOtherBankAccountsField,
         throw std::invalid_argument("VIP status must be 0 or 1");
     }
 
-    if (hasOtherBankAccountsField && otherBankAccounts != "0" &&
-        otherBankAccounts != "1") {
+    if (otherBankAccounts != "0" && otherBankAccounts != "1") {
         throw std::invalid_argument("Other bank accounts status must be 0 or 1");
     }
 
     const ClientType clientType = type == "Individual" ? ClientType::Individual : ClientType::Business;
     return Client(id, name, birth, phone, account, clientType,
-                  vip == "1", balance, opening, otherBankAccounts == "1");
+                  vip == "1", *balance, opening, otherBankAccounts == "1");
 }
 
 void writeClient(std::ostream& output, const Client& client) {
@@ -138,7 +119,7 @@ void writeClient(std::ostream& output, const Client& client) {
            << client.getAccountNumber() << '\t'
            << (type == ClientType::Individual ? "Individual" : "Business") << '\t'
            << (client.isVip() ? '1' : '0') << '\t'
-           << Balance::formatRubles(client.getBalanceInKopecks()) << '\t'
+           << client.getBalanceInRubles() << '\t'
            << client.getOpeningDate().toString() << '\t'
            << (client.hasOtherBankAccounts() ? '1' : '0') << '\n';
 }
@@ -156,7 +137,7 @@ void ClientFile::save(const ClientDatabase& database, const fs::path& path) {
         throw std::runtime_error("Cannot open a temporary file for writing");
     }
     output.imbue(std::locale::classic());
-    output << fileHeader << '\n';
+    output << std::fixed << std::setprecision(2) << fileHeader << '\n';
     for (const Client& client : database) {
         writeClient(output, client);
     }
@@ -180,10 +161,7 @@ void ClientFile::load(ClientDatabase& database, const fs::path& path) {
     if (line.compare(0, 3, "\xEF\xBB\xBF") == 0) {
         line.erase(0, 3);
     }
-    const bool balancesInRubles = line == fileHeader;
-    const bool hasOtherBankAccountsField = balancesInRubles || line == kopecksFileHeader;
-
-    if (!hasOtherBankAccountsField && line != legacyFileHeader) {
+    if (line != fileHeader) {
         throw std::runtime_error("Invalid database file header or version");
     }
 
@@ -193,7 +171,7 @@ void ClientFile::load(ClientDatabase& database, const fs::path& path) {
         ++lineNumber;
         removeTrailingCarriageReturn(line);
         try {
-            if (!loaded.add(parseClient(line, hasOtherBankAccountsField, balancesInRubles))) {
+            if (!loaded.add(parseClient(line))) {
                 throw std::invalid_argument("Duplicate ID or account number");
             }
         } catch (const std::invalid_argument& error) {

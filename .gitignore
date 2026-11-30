@@ -1,10 +1,13 @@
 .vs/
+/.qtcreator/
+/.vscode/
 build/
 x64/
 Debug/
 Release/
 *.exe
-!/dist/coursework-qt.exe
+!/demo/coursework-qt-portable.exe
 *.obj
 *.doc
 /users/
+/demo/users/
